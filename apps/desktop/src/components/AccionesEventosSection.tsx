@@ -1,3 +1,4 @@
+import { testAccionConAviso } from "../lib/test-feedback";
 import { useEffect, useState } from "react";
 import type {
   Accion,
@@ -225,18 +226,8 @@ export function AccionesEventosSection({
 
   async function testAccion(accion: Accion) {
     if (!client) return;
-    if (accion.comandos.length === 0) return;
     setTestingId(accion.id);
-    for (const c of accion.comandos) {
-      try {
-        await client.sendManualCommand({
-          action: c.modActionId,
-          params: sanitizeUnknownParams(c.params),
-        });
-      } catch {
-        // el feedback real es el comando ejecutado en el juego; no se muestra en la UI
-      }
-    }
+    await testAccionConAviso(client, accion, sanitizeUnknownParams);
     setTestingId(null);
   }
 
