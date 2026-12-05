@@ -4,6 +4,8 @@ import { useUnsavedGuard } from "../lib/unsaved-guard";
 import { GiftPicker, giftRefOf, type GiftRef } from "./GiftPicker";
 import { EmotePicker, type EmoteRef } from "./EmotePicker";
 import { useEmoteCatalog } from "../lib/use-emote-catalog";
+import { useUsuarios } from "../lib/use-usuarios";
+import { UsuarioPicker } from "./UsuarioPicker";
 import type {
   Accion,
   Evento,
@@ -92,6 +94,7 @@ export function EventoModal({
     return { id: initial?.emoteId, scene: initial?.emoteScene };
   });
   const emoteCatalog = useEmoteCatalog(client);
+  const { usuarios } = useUsuarios(client);
   const [nombreProductoContiene, setNombreProductoContiene] = useState(
     initial?.nombreProductoContiene ?? "",
   );
@@ -138,7 +141,7 @@ export function EventoModal({
       return;
     }
     if (quien === "usuarioEspecifico" && !usuarioEspecifico.trim()) {
-      setError("El username es obligatorio para 'Un Usuario Específico'.");
+      setError("Elige un usuario para 'Un Usuario Específico'.");
       return;
     }
     if (porque === "comando") {
@@ -263,15 +266,10 @@ export function EventoModal({
           </div>
 
           {quien === "usuarioEspecifico" && (
-            <label style={labelStyle}>
-              Username
-              <input
-                style={inputStyle}
-                value={usuarioEspecifico}
-                placeholder="@usuario"
-                onChange={(e) => setUsuarioEspecifico(e.target.value)}
-              />
-            </label>
+            <div style={labelStyle}>
+              Usuario
+              <UsuarioPicker value={usuarioEspecifico} usuarios={usuarios} onChange={setUsuarioEspecifico} />
+            </div>
           )}
 
           {soloStickers ? (

@@ -12,6 +12,7 @@ import {
   EmoteCatalogStore,
   defaultEmoteCatalogFilePath,
 } from "./emote-catalog.js";
+import { UsuariosController, UsuariosStore, defaultUsuariosFilePath } from "./usuarios.js";
 import { appDataDir } from "./mapping-rules.js";
 import { ModBridge } from "./mod-bridge.js";
 import {
@@ -127,6 +128,16 @@ const emoteCatalogController = new EmoteCatalogController(
 );
 emoteCatalogController.on("log", (entry) => {
   const tag = `[emote-catalog:${entry.level}]`;
+  // eslint-disable-next-line no-console
+  console.log(tag, entry.message, entry.details ?? "");
+});
+
+// Registro de usuarios del LIVE (ADR 0027): @usuario + nombre de pila, para el selector de Eventos y Puntos.
+const usuariosController = new UsuariosController(server, new UsuariosStore(defaultUsuariosFilePath()), {
+  recordingsDir: join(appDataDir(), "recordings"),
+});
+usuariosController.on("log", (entry) => {
+  const tag = `[usuarios:${entry.level}]`;
   // eslint-disable-next-line no-console
   console.log(tag, entry.message, entry.details ?? "");
 });
@@ -441,6 +452,7 @@ const tiktokConnection = new TiktokConnectionController(server, {
     }),
   createSource: (username, recorder) => new TikTokLiveSource(username, recorder),
   onEvent: (evt) => {
+    usuariosController.handleLiveEvent(evt);
     overlayCounters.handleLiveEvent(evt);
     goals.handleLiveEvent(evt);
     alertas.handleLiveEvent(evt);
