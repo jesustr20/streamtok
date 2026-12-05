@@ -65,6 +65,89 @@ function deepCopyEventos(eventos: Evento[]): Evento[] {
   }));
 }
 
+export function defaultStickersFilePath(): string {
+  return join(appDataDir(), "stickers.json");
+}
+
+/** Desencadenantes que viven en el panel «Stickers y emotes» (ADR 0021/0023). */
+const STICKER_PORQUES = new Set<string>(["stickerEmote", "emoteSuscriptor", "stickerFanClub"]);
+
+export const isStickerAccion = (a: Accion): boolean => a.ambito === "stickers";
+export const isStickerEvento = (e: Evento): boolean => STICKER_PORQUES.has(e.porque);
+
+/** Acciones y eventos del panel «Stickers y emotes»: no pertenecen a ningún perfil de juego (ADR 0028). */
+export interface StickersData {
+  acciones: Accion[];
+  eventos: Evento[];
+}
+
+/** `stickers.json`: tolerante a ausencia o corrupción (devuelve vacío y avisa). */
+export class StickersStore {
+  constructor(private filePath: string, private onWarn?: (message: string) => void) {}
+
+  /** `null` si el archivo no existe todavía (primer arranque tras la actualización). */
+  load(): StickersData | null {
+    let raw: string;
+    try {
+      raw = readFileSync(this.filePath, "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        this.onWarn?.(`No se pudo leer ${this.filePath}: ${(err as Error).message}`);
+      }
+      return null;
+    }
+    try {
+      const json = JSON.parse(raw) as { acciones?: unknown; eventos?: unknown };
+      return {
+        acciones: Array.isArray(json.acciones) ? (json.acciones as Accion[]) : [],
+        eventos: Array.isArray(json.eventos) ? (json.eventos as Evento[]) : [],
+      };
+    } catch (err) {
+      this.onWarn?.(`JSON corrupto en ${this.filePath}; se ignora: ${(err as Error).message}`);
+      return null;
+    }
+  }
+
+  async save(data: StickersData): Promise<void> {
+    await mkdir(dirname(this.filePath), { recursive: true });
+    await writeFile(this.filePath, JSON.stringify(data, null, 2), "utf8");
+  }
+}
+
+/**
+ * Saca de los perfiles todo lo del panel de stickers y lo junta (sin repetidos) en `stickers`.
+ * Una acción sin ámbito que solo usan eventos de sticker de su perfil también pasa a stickers.
+ * El perfil activo manda si un mismo id está en varios (los perfiles duplicados comparten ids).
+ * Devuelve true si algo cambió. Idempotente.
+ */
+export function absorbStickers(file: ProfilesFile, stickers: StickersData): boolean {
+  let changed = false;
+  const accionIds = new Set(stickers.acciones.map((a) => a.id));
+  const eventoIds = new Set(stickers.eventos.map((e) => e.id));
+  const ordered = [...file.profiles].sort((a, b) => (a.id === file.activeProfileId ? -1 : b.id === file.activeProfileId ? 1 : 0));
+  for (const profile of ordered) {
+    const usedBySticker = new Set<string>();
+    const usedByOther = new Set<string>();
+    for (const e of profile.eventos) {
+      for (const id of [...e.accionesTodas, ...e.accionesAleatorias]) (isStickerEvento(e) ? usedBySticker : usedByOther).add(id);
+    }
+    const movedA: Accion[] = [];
+    const keptA: Accion[] = [];
+    for (const a of profile.acciones) {
+      if (isStickerAccion(a) || (!a.ambito && usedBySticker.has(a.id) && !usedByOther.has(a.id))) movedA.push({ ...a, ambito: "stickers" });
+      else keptA.push(a);
+    }
+    const movedE = profile.eventos.filter(isStickerEvento);
+    if (movedA.length === 0 && movedE.length === 0) continue;
+    changed = true;
+    profile.acciones = keptA;
+    profile.eventos = profile.eventos.filter((e) => !isStickerEvento(e));
+    for (const a of movedA) if (!accionIds.has(a.id)) (accionIds.add(a.id), stickers.acciones.push(a));
+    for (const e of movedE) if (!eventoIds.has(e.id)) (eventoIds.add(e.id), stickers.eventos.push(e));
+  }
+  return changed;
+}
+
 export class ProfilesStore {
   constructor(
     private filePath: string,
@@ -138,12 +221,15 @@ export class ProfilesController extends EventEmitter {
   /** Cola de eventos in-memory (issue #17), acotada y sin persistencia. Se
    * resetea al cambiar de perfil activo (un solo buffer, no uno por perfil). */
   private eventLog = new EventLogBuffer();
+  /** Lo del panel «Stickers y emotes»: vale para todos los perfiles (ADR 0028). */
+  private stickers: StickersData = { acciones: [], eventos: [] };
 
   constructor(
     private server: StreamTokWsServer,
     private store: ProfilesStore,
     private engine: AccionesEventosEngine,
     private getCatalog: () => ModHelloPayload | null,
+    private stickersStore?: StickersStore,
   ) {
     super();
 
@@ -152,14 +238,18 @@ export class ProfilesController extends EventEmitter {
     if (!this.file.profiles.some((p) => p.id === this.file.activeProfileId)) {
       this.file.activeProfileId = this.file.profiles[0].id;
     }
-    this.engine.setAcciones(this.activeProfile().acciones);
-    this.engine.setEventos(this.activeProfile().eventos);
+    this.stickers = this.stickersStore?.load() ?? { acciones: [], eventos: [] };
+    // Migración: lo de stickers que quedó dentro de los perfiles pasa al panel (una sola vez).
+    if (absorbStickers(this.file, this.stickers)) {
+      this.emit("log", { level: "info", message: "Stickers y emotes separados de los perfiles de juego." });
+    }
+    this.applyToEngine();
     this.emit("log", {
       level: "info",
       message: `Cargados ${this.file.profiles.length} perfiles (activo: "${this.activeProfile().name}")`,
     });
     // Materializa profiles.json si hubo migración o instalación fresca.
-    void this.store.save(this.file).catch((err) => {
+    void this.saveAll().catch((err) => {
       this.emit("log", {
         level: "error",
         message: "No se pudo persistir la migración de perfiles",
@@ -179,6 +269,18 @@ export class ProfilesController extends EventEmitter {
       this.sendStateTo(socket);
       this.sendEventLogTo(socket);
     });
+  }
+
+  /** Lo que ejecuta el motor: lo del perfil activo más lo de stickers (que no depende del perfil). */
+  private applyToEngine() {
+    const p = this.activeProfile();
+    this.engine.setAcciones([...p.acciones, ...this.stickers.acciones]);
+    this.engine.setEventos([...p.eventos, ...this.stickers.eventos]);
+  }
+
+  private async saveAll(): Promise<void> {
+    await this.store.save(this.file);
+    await this.stickersStore?.save(this.stickers);
   }
 
   private findProfile(id: string): Profile | undefined {
@@ -242,8 +344,7 @@ export class ProfilesController extends EventEmitter {
 
   /** Persiste y hace broadcast. En error avisa y (si hay socket) responde. */
   private commit(socket: WebSocket | null, profileChanged = false): void {
-    this.store
-      .save(this.file)
+    this.saveAll()
       .then(() => {
         if (profileChanged) {
           this.broadcastAcciones();
@@ -302,12 +403,13 @@ export class ProfilesController extends EventEmitter {
       });
     }
 
+    // La UI manda la lista completa: lo del panel de stickers se guarda aparte y no cambia con el perfil.
     const active = this.activeProfile();
-    active.acciones = result.acciones;
+    active.acciones = result.acciones.filter((a) => !isStickerAccion(a));
+    this.stickers.acciones = result.acciones.filter(isStickerAccion);
     this.engine.setAcciones(result.acciones);
 
-    this.store
-      .save(this.file)
+    this.saveAll()
       .then(() => {
         this.broadcastAcciones();
         this.broadcastState();
@@ -340,11 +442,11 @@ export class ProfilesController extends EventEmitter {
     }
 
     const active = this.activeProfile();
-    active.eventos = result.eventos;
+    active.eventos = result.eventos.filter((e) => !isStickerEvento(e));
+    this.stickers.eventos = result.eventos.filter(isStickerEvento);
     this.engine.setEventos(result.eventos);
 
-    this.store
-      .save(this.file)
+    this.saveAll()
       .then(() => {
         this.broadcastEventos();
         this.broadcastState();
@@ -412,8 +514,7 @@ export class ProfilesController extends EventEmitter {
     const profile = newProfile(trimmed);
     this.file.profiles.push(profile);
     this.file.activeProfileId = profile.id;
-    this.engine.setAcciones(profile.acciones);
-    this.engine.setEventos(profile.eventos);
+    this.applyToEngine();
     this.resetEventLog();
     this.emit("log", { level: "info", message: `Perfil creado: "${trimmed}"` });
     this.commit(socket, true);
@@ -465,8 +566,7 @@ export class ProfilesController extends EventEmitter {
     let profileChanged = false;
     if (wasActive) {
       this.file.activeProfileId = this.file.profiles[0].id;
-      this.engine.setAcciones(this.file.profiles[0].acciones);
-      this.engine.setEventos(this.file.profiles[0].eventos);
+      this.applyToEngine();
       this.resetEventLog();
       profileChanged = true;
     }
@@ -481,8 +581,7 @@ export class ProfilesController extends EventEmitter {
     }
     if (this.file.activeProfileId === id) return;
     this.file.activeProfileId = id;
-    this.engine.setAcciones(profile.acciones);
-    this.engine.setEventos(profile.eventos);
+    this.applyToEngine();
     this.resetEventLog();
     this.commit(socket, true);
   }

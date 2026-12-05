@@ -47,7 +47,9 @@ import { MediaController } from "./media.js";
 import {
   ProfilesController,
   ProfilesStore,
+  StickersStore,
   defaultProfilesFilePath,
+  defaultStickersFilePath,
 } from "./profiles.js";
 import { TiktokConnectionController } from "./tiktok-connection.js";
 import { TikTokLiveSource } from "./tiktok-source.js";
@@ -99,6 +101,7 @@ const profilesController = new ProfilesController(
   profilesStore,
   engine,
   () => modBridge.getCatalog(),
+  new StickersStore(defaultStickersFilePath(), (m) => console.warn(`[stickers:warn] ${m}`)),
 );
 profilesController.on("log", (entry) => {
   const tag = `[profiles:${entry.level}]`;
