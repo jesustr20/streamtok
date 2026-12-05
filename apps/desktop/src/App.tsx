@@ -15,10 +15,11 @@ import { TopsView } from "./components/TopsView";
 import { MetasView } from "./components/MetasView";
 import { WinsView } from "./components/WinsView";
 import { StickersView } from "./components/StickersView";
+import { PuntosView } from "./components/PuntosView";
 import { SidecarClient } from "./lib/ws-client";
 import { useAudioPlayer } from "./lib/use-audio";
 
-export type ViewId = "inicio" | "juegos" | "juego-detalle" | "gestionar-perfiles" | "overlays" | "temporizador" | "wins" | "metas" | "alertas" | "duelos" | "tops" | "agente" | "stickers";
+export type ViewId = "inicio" | "juegos" | "juego-detalle" | "gestionar-perfiles" | "overlays" | "temporizador" | "wins" | "metas" | "alertas" | "duelos" | "tops" | "agente" | "stickers" | "puntos";
 
 export function App() {
   const [catalog, setCatalog] = useState<ModHelloPayload | null>(null);
@@ -149,6 +150,7 @@ export function App() {
         {view === "tops" && <TopsView client={client} selected={topSel} />}
         {view === "agente" && <AgenteView client={client} />}
         {view === "stickers" && <StickersView client={client} catalog={catalog} />}
+        {view === "puntos" && <PuntosView client={client} />}
       </main>
       {audioPlayer.error && (
         <div

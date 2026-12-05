@@ -75,7 +75,7 @@ export const DUEL_NAV: { id: string; label: string }[] = [
 
 const NAV_BOTTOM: NavItem[] = [
   { id: "simulador", label: "Simulador", enabled: false },
-  { id: "puntos", label: "Puntos", enabled: false },
+  { id: "puntos", label: "Puntos", enabled: true },
   { id: "juegos", label: "Juegos", enabled: true },
   { id: "stickers", label: "Stickers y emotes", enabled: true },
   { id: "suscripciones", label: "Suscripciones", enabled: false },
