@@ -4,6 +4,11 @@ import { useUnsavedGuard } from "../lib/unsaved-guard";
 import {
   APP_COMMANDS,
   AUDIO_COMMAND_ID,
+  KEYSTROKES_COMMAND_ID,
+  defaultKeystrokesConfig,
+  keystrokesToParams,
+  parseKeystrokesParams,
+  type KeystrokesConfig,
   MEDIA_COMMAND_ID,
   MediaShowParamsSchema,
   type MediaShowParams,
@@ -17,6 +22,7 @@ import {
 } from "@streamtok/shared";
 import { getCategoryIcon, TimerIcon, TrophyIcon } from "../lib/categoryIcons";
 import type { SidecarClient } from "../lib/ws-client";
+import { KeystrokesEditor, keystrokesSummary } from "./KeystrokesEditor";
 import { PlayAudioPanel } from "./PlayAudioPanel";
 import { PlayMediaPanel } from "./PlayMediaPanel";
 import {
@@ -40,7 +46,6 @@ const GENERALES = [
   "Comandos Minecraft",
   "Mostrar Alerta",
   "Animaciones",
-  "Simular Keystrokes",
   "Read Text (TTS)",
   "Streamer.bot Action",
   "Comandos WebHook",
@@ -98,7 +103,7 @@ export function AccionModal({
   const [nombre, setNombre] = useState(initial?.nombre ?? "");
   const [comandos, setComandos] = useState<ComandoDraft[]>(
     initial?.comandos
-      .filter((c) => c.modActionId !== AUDIO_COMMAND_ID && c.modActionId !== MEDIA_COMMAND_ID) // Play Audio y Mostrar medios tienen su propio panel
+      .filter((c) => c.modActionId !== AUDIO_COMMAND_ID && c.modActionId !== MEDIA_COMMAND_ID && c.modActionId !== KEYSTROKES_COMMAND_ID) // Play Audio y Mostrar medios tienen su propio panel
       .map((c) => ({
       key: newId(),
       kind: isAppCommand(c.modActionId) ? ("app" as const) : ("mod" as const),
@@ -123,6 +128,14 @@ export function AccionModal({
       MediaShowParamsSchema.safeParse(initialMedia?.params ?? {}).data ??
       ({ source: "local", file: "", url: "", screen: 1, sizePct: 50, durationSec: 0, volume: 50 } as MediaShowParams),
   );
+  // Simular Keystrokes (ADR 0030): un comando interno `app.keystrokes.send` con su editor propio.
+  const initialKeys = initial?.comandos.find((c) => c.modActionId === KEYSTROKES_COMMAND_ID);
+  const [keysOn, setKeysOn] = useState(!!initialKeys);
+  const [keys, setKeys] = useState<KeystrokesConfig>(() => {
+    const p = initialKeys ? parseKeystrokesParams(initialKeys.params) : null;
+    return p && p.ok ? p.config : defaultKeystrokesConfig();
+  });
+  const [keysEditor, setKeysEditor] = useState(false);
   const [repetirConCombo, setRepetirConCombo] = useState(initial?.repetirConComboDeRegalos ?? false);
   // Cooldowns en segundos (ADR 0010). Como texto para poder borrar el campo mientras se escribe.
   const [cooldownGlobal, setCooldownGlobal] = useState(String(initial?.cooldownGlobalSeg ?? 0));
@@ -211,6 +224,7 @@ export function AccionModal({
         };
       });
     if (audioOn) validComandos.push({ modActionId: AUDIO_COMMAND_ID, params: { ...audio } });
+    if (keysOn) validComandos.push({ modActionId: KEYSTROKES_COMMAND_ID, params: keystrokesToParams(keys) });
     if (mediaOn) validComandos.push({ modActionId: MEDIA_COMMAND_ID, params: { ...media } });
 
     onSave({
@@ -240,6 +254,8 @@ export function AccionModal({
       audio,
       mediaOn,
       media,
+      keysOn,
+      keys,
       extraOn,
       repetirConCombo,
       cooldownGlobal,
@@ -252,6 +268,17 @@ export function AccionModal({
   return (
     <div style={overlayStyle}>
       {dialog}
+      {keysEditor && (
+        <KeystrokesEditor
+          client={client}
+          initial={keys}
+          onSave={(c) => {
+            setKeys(c);
+            setKeysEditor(false);
+          }}
+          onClose={() => setKeysEditor(false)}
+        />
+      )}
       <div style={cardStyle}>
         <span style={eyebrowStyle}>MODAL · ABIERTO DESDE GTA V CHAOS MOD</span>
         <div style={titleRowStyle}>
@@ -296,6 +323,35 @@ export function AccionModal({
           {GENERALES.map((g) => (
             <Fragment key={g}>
               <CheckRow label={g} checked={generales[g] === true} onClick={() => toggleGeneral(g)} />
+              {g === "Animaciones" && (
+                <>
+                  <CheckRow
+                    label="Simular Keystrokes"
+                    hint="Pulsa teclas, escribe texto o hace clics en tu PC (solo Windows)"
+                    checked={keysOn}
+                    onClick={() => setKeysOn((v) => !v)}
+                  />
+                  {keysOn && (
+                    <div style={{ padding: "4px 14px 12px 40px", display: "flex", flexDirection: "column", gap: 8 }}>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                        <div style={chipStyle}>
+                          Tecla: <b>{keystrokesSummary(keys)}</b>
+                        </div>
+                        <div style={chipStyle}>{keys.duracionMs} ms</div>
+                        {keys.repetir > 1 && <div style={chipStyle}>×{keys.repetir}</div>}
+                        {keys.ventana && <div style={chipStyle}>Solo en: {keys.ventana}</div>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setKeysEditor(true)}
+                        style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, fontSize: 11.5, color: "#5B7CFA", fontWeight: 700, cursor: "pointer" }}
+                      >
+                        ↗ Expandir Editor
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
               {g === "Comandos Minecraft" && (
                 <>
                   <CheckRow
@@ -484,46 +540,6 @@ export function AccionModal({
             <span style={{ fontSize: 11.5, fontWeight: 700 }}>Add command</span>
           </button>
         </div>
-
-        {/* Comando general de ejemplo: solo si "Simular Keystrokes" está marcado */}
-        {generales["Simular Keystrokes"] && (
-        <div
-          style={{
-            padding: 14,
-            background: "#0E0F12",
-            border: "1px solid #2A2C33",
-            borderRadius: 10,
-            display: "flex",
-            flexDirection: "column",
-            gap: 8,
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div
-              style={{
-                width: 16,
-                height: 16,
-                borderRadius: 4,
-                background: ACCENT,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <span style={{ fontSize: 10, color: "#FFFFFF" }}>✓</span>
-            </div>
-            <span style={{ fontSize: 12, fontWeight: 700 }}>Comando General: Simular Keystrokes</span>
-          </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <div style={chipStyle}>
-              Tecla: <b>1</b>
-            </div>
-            <div style={chipStyle}>Tipo: Tap</div>
-            <div style={chipStyle}>250 ms</div>
-          </div>
-          <span style={{ fontSize: 11, color: "#5B7CFA", fontWeight: 600 }}>↗ Expandir Editor</span>
-        </div>
-        )}
 
         {/* Configuraciones adicionales */}
         <div

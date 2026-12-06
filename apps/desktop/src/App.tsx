@@ -20,6 +20,7 @@ import { ToastHost } from "./components/ToastHost";
 import { SidecarClient } from "./lib/ws-client";
 import { useAudioPlayer } from "./lib/use-audio";
 import { toast } from "./lib/toast";
+import { useKeystrokesAlerts } from "./lib/use-keystrokes";
 
 export type ViewId = "inicio" | "juegos" | "juego-detalle" | "gestionar-perfiles" | "overlays" | "temporizador" | "wins" | "metas" | "alertas" | "duelos" | "tops" | "agente" | "stickers" | "puntos";
 
@@ -38,6 +39,7 @@ export function App() {
   const [topSel, setTopSel] = useState("gifters");
   // Reproductor de la acción "Play Audio" (ADR 0019): vive en la raíz para sonar estés en la pantalla que estés.
   const audioPlayer = useAudioPlayer(client);
+  useKeystrokesAlerts(client);
   // Los errores de reproducción de audio salen como aviso global (antes tenían su propio cuadro).
   useEffect(() => {
     if (!audioPlayer.error) return;

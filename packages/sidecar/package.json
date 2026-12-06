@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@streamtok/shared": "workspace:*",
+    "koffi": "^3.4.0",
     "nanoid": "^5.0.0",
     "tiktok-live-connector": "^2.5.0",
     "ws": "^8.18.0"

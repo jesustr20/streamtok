@@ -12,6 +12,7 @@ export * from "./event.js";
 export * from "./event-log.js";
 export * from "./gift-catalog.js";
 export * from "./usuarios.js";
+export * from "./keystrokes.js";
 export * from "./live-event.js";
 export * from "./manual-command.js";
 export * from "./mapping-rule.js";
