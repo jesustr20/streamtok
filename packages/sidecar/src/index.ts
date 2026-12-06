@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { ALERT_PRESETS, AUDIO_COMMAND_ID, DUEL_PRESETS, GOAL_PRESETS, MEDIA_COMMAND_ID, TOP_PRESETS, type EventLogEntry, type Goal, type LiveEvent } from "@streamtok/shared";
+import { ALERT_PRESETS, AUDIO_COMMAND_ID, DUEL_PRESETS, GOAL_PRESETS, KEYSTROKES_COMMAND_ID, MEDIA_COMMAND_ID, TOP_PRESETS, type EventLogEntry, type Goal, type LiveEvent } from "@streamtok/shared";
 import { AccionesEventosEngine } from "./acciones-eventos-engine.js";
 import { EventRecorder, maxBytesFromEnv } from "./event-recorder.js";
 import {
@@ -43,6 +43,8 @@ import { OverlayHttpServer, overlayPortFromEnv } from "./overlay-server.js";
 import { OverlaysController } from "./overlays-controller.js";
 import { registerManualCommand } from "./manual-command.js";
 import { AudioController } from "./audio.js";
+import { KeystrokeRunner, KeystrokesController } from "./keystrokes.js";
+import { createWindowsBackend } from "./keystrokes-win.js";
 import { MediaController } from "./media.js";
 import {
   ProfilesController,
@@ -377,12 +379,22 @@ media.on("log", (entry) => {
   console.log(`[media:${entry.level}]`, entry.message);
 });
 
+// Teclas simuladas (ADR 0030): solo Windows; en otros sistemas el aviso lo explica.
+const winKeys = await createWindowsBackend();
+const keystrokes = new KeystrokesController(server, new KeystrokeRunner({ backend: winKeys.backend, unavailableReason: winKeys.reason }));
+keystrokes.on("log", (entry) => {
+  // eslint-disable-next-line no-console
+  console.log(`[keystrokes:${entry.level}]`, entry.message);
+});
+
 // Los comandos internos `app.*` de las Acciones: `app.goal.*` van a las metas, `app.audio.play` al audio, `app.media.show` a las pantallas, el resto a Timer/Wins.
 const appCommands = {
-  applyAppCommand: (id: string, params: Record<string, unknown>) =>
+  applyAppCommand: (id: string, params: Record<string, unknown>, evt?: LiveEvent) =>
     id === AUDIO_COMMAND_ID
       ? audio.applyPlay(params)
-      : id === MEDIA_COMMAND_ID
+      : id === KEYSTROKES_COMMAND_ID
+        ? keystrokes.apply(id, params, evt)
+        : id === MEDIA_COMMAND_ID
         ? media.applyShow(params)
         : id.startsWith("app.goal.")
         ? goals.applyAppCommand(id, params)

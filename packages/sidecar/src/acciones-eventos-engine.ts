@@ -104,7 +104,7 @@ function pickRandom<T>(items: T[]): T {
 
 /** Lo que el motor necesita de quien ejecuta los comandos internos `app.*`. */
 export interface AppCommandRunner {
-  applyAppCommand(id: string, params: Record<string, unknown>): { ok: true } | { ok: false; error: string };
+  applyAppCommand(id: string, params: Record<string, unknown>, evt?: LiveEvent): { ok: true } | { ok: false; error: string };
 }
 
 /** Tiempo sin mensajes tras el que un streak de regalos sin cierre se da por terminado. */
@@ -530,7 +530,7 @@ export class AccionesEventosEngine extends EventEmitter {
     let anyOk = false;
     for (const comando of accion.comandos) {
       const ack = isAppCommand(comando.modActionId)
-        ? this.runAppCommand(comando.modActionId, comando.params)
+        ? this.runAppCommand(comando.modActionId, comando.params, evt)
         : await this.dispatchCommand(comando.modActionId, comando.params, evt);
       if (ack.ok) anyOk = true;
       this.emitCommandOutcome(ack, evt, {
@@ -543,9 +543,9 @@ export class AccionesEventosEngine extends EventEmitter {
     return anyOk;
   }
 
-  private runAppCommand(id: string, params: Record<string, unknown>): ModAckPayload {
+  private runAppCommand(id: string, params: Record<string, unknown>, evt?: LiveEvent): ModAckPayload {
     if (!this.counters) return { id: "app", ok: false, error: "motor de contadores no disponible" };
-    const r = this.counters.applyAppCommand(id, params);
+    const r = this.counters.applyAppCommand(id, params, evt);
     return r.ok ? { id: "app", ok: true } : { id: "app", ok: false, error: r.error };
   }
 

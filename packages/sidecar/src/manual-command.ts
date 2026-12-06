@@ -1,6 +1,7 @@
 import {
   ManualCommandRequestSchema,
   isAppCommand,
+  type LiveEvent,
   type ManualCommandResponse,
 } from "@streamtok/shared";
 import type { ModBridge } from "./mod-bridge.js";
@@ -22,7 +23,7 @@ function formatZodError(err: { issues: Array<{ path: (string | number)[]; messag
 
 /** Quien ejecuta los comandos internos `app.*` (el motor de contadores, ADR 0011). */
 export interface AppCommandRunner {
-  applyAppCommand(id: string, params: Record<string, unknown>): { ok: true } | { ok: false; error: string };
+  applyAppCommand(id: string, params: Record<string, unknown>, evt?: LiveEvent): { ok: true } | { ok: false; error: string };
 }
 
 export function registerManualCommand(

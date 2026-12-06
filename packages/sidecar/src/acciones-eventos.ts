@@ -1,5 +1,8 @@
 import {
   APP_COMMANDS,
+  KEYSTROKES_COMMAND_ID,
+  keystrokesToParams,
+  parseKeystrokesParams,
   AUDIO_COMMAND_ID,
   MEDIA_COMMAND_ID,
   MediaShowParamsSchema,
@@ -87,6 +90,15 @@ export function validateAcciones(
           return comando;
         }
         return { ...comando, params: audio.data };
+      }
+      // Simular teclas (ADR 0030): la configuración viaja como JSON en `params.config`.
+      if (comando.modActionId === KEYSTROKES_COMMAND_ID) {
+        const keys = parseKeystrokesParams(comando.params);
+        if (!keys.ok) {
+          errors.push(`La acción "${accion.nombre}" (${accion.id}) tiene teclas inválidas: ${keys.error}`);
+          return comando;
+        }
+        return { ...comando, params: keystrokesToParams(keys.config) };
       }
       // Mostrar IMG/GIF/VIDEO (ADR 0022): también con su propio esquema.
       if (comando.modActionId === MEDIA_COMMAND_ID) {
