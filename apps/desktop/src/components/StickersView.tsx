@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { testAccionConAviso } from "../lib/test-feedback";
 import {
   AUDIO_COMMAND_ID,
   MEDIA_COMMAND_ID,
@@ -166,14 +167,7 @@ export function StickersView({ client, catalog }: { client: SidecarClient | null
     if (!client) return;
     setTestingId(eventId);
     for (const a of linked) {
-      if (!a) continue;
-      for (const c of a.comandos) {
-        try {
-          await client.sendManualCommand({ action: c.modActionId, params: sanitizeUnknownParams(c.params) });
-        } catch {
-          // el resultado real se oye/ve en el juego o en el audio; no se muestra aquí
-        }
-      }
+      if (a) await testAccionConAviso(client, a, sanitizeUnknownParams);
     }
     setTestingId(null);
   }
