@@ -2,7 +2,7 @@ import { createReadStream, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { audioTestPage } from "./audio-test-page.js";
-import { MEDIA_MAX_SCREENS, OVERLAY_DEFAULT_PORT, mediaScreenPage, overlayPage, type OverlayKind } from "@streamtok/shared";
+import { MEDIA_MAX_SCREENS, OVERLAY_DEFAULT_PORT, mediaScreenPage, overlayPage, retoPage, type OverlayKind } from "@streamtok/shared";
 
 /**
  * Servidor HTTP de overlays (ADR 0011). Sirve las páginas que el streamer pega
@@ -144,6 +144,19 @@ export class OverlayHttpServer {
     const mediaMatch = /^\/media\/([^/]+)$/.exec(pathname);
     if (mediaMatch) {
       this.serveMedia(req, res, mediaMatch[1], method);
+      return;
+    }
+    // Reto (ADR 0031): /overlay/reto/<id>
+    const retoMatch = /^\/overlay\/reto(?:\/([^/]*))?\/?$/.exec(pathname);
+    if (retoMatch) {
+      let id = retoMatch[1] ?? "";
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        id = "";
+      }
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(method === "HEAD" ? undefined : retoPage(this.wsPort, id));
       return;
     }
     const target = parsePath(pathname);

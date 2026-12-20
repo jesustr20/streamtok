@@ -22,6 +22,8 @@ import {
 } from "./overlay-counters.js";
 import { RoomController, RoomStateEngine } from "./room-state.js";
 import { GoalsController } from "./goals-controller.js";
+import { RetosController } from "./retos-controller.js";
+import { RetosEngine, RetosStore, defaultRetosFilePath } from "./retos.js";
 import { AlertasEngine, AlertasStore, defaultAlertasFilePath } from "./alertas.js";
 import { AlertasController } from "./alertas-controller.js";
 import { DuelosEngine, DuelosStore, defaultDuelosFilePath } from "./duelos.js";
@@ -197,6 +199,20 @@ goals.on("goal-reached", (goal: Goal) => {
   });
 });
 new GoalsController(server, goals);
+
+// Retos (ADR 0031): metas con fecha y hora de inicio y fin, con resultado por día; overlay /overlay/reto/<id>.
+const retos = new RetosEngine({
+  store: new RetosStore(defaultRetosFilePath(), (message) =>
+    // eslint-disable-next-line no-console
+    console.warn("[retos:warn]", message),
+  ),
+});
+retos.on("log", (entry) => {
+  // eslint-disable-next-line no-console
+  console.log(`[retos:${entry.level}]`, entry.message);
+});
+new RetosController(server, retos);
+setInterval(() => retos.tick(), 1000).unref();
 
 // Alertas de comunidad y nivel (ADR 0014): avisos "se unió" y "subió de nivel" para /overlay/nivel/<id>.
 const alertas = new AlertasEngine({
@@ -432,6 +448,7 @@ server.onChannel("live-event", (payload) => {
   const evt = payload as LiveEvent;
   overlayCounters.handleLiveEvent(evt);
   goals.handleLiveEvent(evt);
+  retos.handleLiveEvent(evt);
   alertas.handleLiveEvent(evt);
   duelos.handleLiveEvent(evt);
   tops.handleLiveEvent(evt);
@@ -470,6 +487,7 @@ const tiktokConnection = new TiktokConnectionController(server, {
     usuariosController.handleLiveEvent(evt);
     overlayCounters.handleLiveEvent(evt);
     goals.handleLiveEvent(evt);
+    retos.handleLiveEvent(evt);
     alertas.handleLiveEvent(evt);
     duelos.handleLiveEvent(evt);
     tops.handleLiveEvent(evt);
@@ -502,6 +520,7 @@ const tiktokConnection = new TiktokConnectionController(server, {
     agenteMemoria.resetSession();
     overlayCounters.resetSession();
     goals.resetSession();
+    retos.resetSession();
     alertas.resetSession();
     duelos.resetSession();
     tops.resetSession();

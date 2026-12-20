@@ -47,6 +47,7 @@ export const META_NAV: { id: string; label: string }[] = [
   { id: "regalos", label: "Regalos" },
   { id: "espectadores", label: "Espectadores" },
   { id: "personalizadas", label: "Personalizadas" },
+  { id: "retos", label: "Retos" },
 ];
 
 /** Sub-items de Alertas y efectos → Subida de nivel; el id es el de la alerta. */

@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { useGoals } from "../lib/use-goals";
 import { useTestRunner } from "../lib/use-test-runner";
 import type { SidecarClient } from "../lib/ws-client";
+import { RetosView } from "./RetosView";
 import { AccionesPicker, Btn, Card, DesignCard, Field, NumberField, UrlCard, cardStyle, grid3, inputStyle } from "./overlays-ui";
 
 type Api = ReturnType<typeof useGoals>;
@@ -111,6 +112,11 @@ function RotationTest({ goals, api }: { goals: Goal[]; api: Api }) {
  * "Metas rotativas" que van pasando de una en una.
  */
 export function MetasView({ client, selected }: { client: SidecarClient | null; selected: string }) {
+  if (selected === "retos") return <RetosView client={client} />;
+  return <GoalsPage client={client} selected={selected} />;
+}
+
+function GoalsPage({ client, selected }: { client: SidecarClient | null; selected: string }) {
   const g = useGoals(client);
   const [creating, setCreating] = useState(false);
   const goals = g.goals ?? [];
