@@ -268,13 +268,8 @@ export const GOAL_REMAINING_JS = `
   }
 `;
 
-const META_JS = `
-  var curEl = document.getElementById("cur"), tgtEl = document.getElementById("tgt"), ttlEl = document.getElementById("ttl");
-  var fillEl = document.getElementById("fill"), pctEl = document.getElementById("pct"), leftEl = document.getElementById("left");
-  var pfillEl = document.getElementById("pfill"), ptxtEl = document.getElementById("ptxt"), icoEl = document.getElementById("ico");
-  var ringEl = document.querySelector(".ring");
-  var lastCur = null;
-  var UNITS = { coins: "Monedas", gifts: "Regalos", likes: "Likes", follows: "Seguidores", shares: "Compartidos", subscribes: "Super Fans", comments: "Comentarios", viewers: "Espectadores" };
+/** Iconos por métrica (los de la meta «Pastilla con icono»); los reutiliza el overlay del reto. */
+export const METRIC_ICONS_JS = `
   var ICONS = {
     likes: '<svg viewBox="0 0 24 24"><path fill="#ff4d6d" d="M12 21C5 16.500 2 12.500 2 8.500 2 5.500 4.300 3.500 7 3.500c2 0 3.600 1 5 3 1.400-2 3-3 5-3 2.700 0 5 2 5 5 0 4-3 8-10 12.500z"/></svg>',
     follows: '<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4" fill="#fff"/><path fill="#fff" d="M2 21c0-4.400 3.600-7 8-7s8 2.600 8 7z"/><path stroke="#fff" stroke-width="2.400" stroke-linecap="round" d="M20 5v6M17 8h6"/></svg>',
@@ -285,6 +280,16 @@ const META_JS = `
     viewers: '<svg viewBox="0 0 24 24"><path fill="#fff" d="M12 5C6.500 5 2.400 9 1 12c1.400 3 5.500 7 11 7s9.600-4 11-7c-1.400-3-5.500-7-11-7z"/><circle cx="12" cy="12" r="4.500" fill="#2b2f3a"/><circle cx="12" cy="12" r="2" fill="#fff"/></svg>',
     comments: '<svg viewBox="0 0 24 24"><path fill="#fff" d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H11l-5 4v-4H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg>'
   };
+`;
+
+const META_JS = `
+  var curEl = document.getElementById("cur"), tgtEl = document.getElementById("tgt"), ttlEl = document.getElementById("ttl");
+  var fillEl = document.getElementById("fill"), pctEl = document.getElementById("pct"), leftEl = document.getElementById("left");
+  var pfillEl = document.getElementById("pfill"), ptxtEl = document.getElementById("ptxt"), icoEl = document.getElementById("ico");
+  var ringEl = document.querySelector(".ring");
+  var lastCur = null;
+  var UNITS = { coins: "Monedas", gifts: "Regalos", likes: "Likes", follows: "Seguidores", shares: "Compartidos", subscribes: "Super Fans", comments: "Comentarios", viewers: "Espectadores" };
+  ${METRIC_ICONS_JS}
   ${GOAL_REMAINING_JS}
   function render() {
     if (!state) return;
