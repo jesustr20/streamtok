@@ -76,7 +76,7 @@ export type RetosFile = z.infer<typeof RetosFileSchema>;
  *  - `state`          sidecar → todos: todos los retos (+ `serverNow`).
  *  - `save`           UI → sidecar: crea o actualiza la configuración de un reto.
  *  - `remove`         UI → sidecar: borra un reto.
- *  - `reto-control`   UI → sidecar: `add` suma al avance (prueba), `reset` lo borra todo y `finish` lo termina ya.
+ *  - `reto-control`   UI → sidecar: `add` suma o resta al avance (pruebas y ajustes a mano), `reset` lo borra todo y `finish` lo termina ya.
  *  - `error`          sidecar → quien pidió.
  */
 export const RetosMessageSchema = z.discriminatedUnion("kind", [
@@ -84,7 +84,14 @@ export const RetosMessageSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("state"), retos: z.array(RetoSchema), serverNow: z.number() }),
   z.object({ kind: z.literal("save"), config: RetoConfigSchema }),
   z.object({ kind: z.literal("remove"), id: GoalIdSchema }),
-  z.object({ kind: z.literal("reto-control"), id: GoalIdSchema, op: z.enum(["add", "reset", "finish"]), value: z.number().optional() }),
+  z.object({
+    kind: z.literal("reto-control"),
+    id: GoalIdSchema,
+    op: z.enum(["add", "reset", "finish"]),
+    value: z.number().optional(),
+    /** solo `add`: día local (YYYY-MM-DD) al que se suma o resta; sin él, hoy */
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  }),
   z.object({ kind: z.literal("error"), message: z.string() }),
 ]);
 export type RetosMessage = z.infer<typeof RetosMessageSchema>;

@@ -30,6 +30,10 @@ rango de fecha y hora, que al terminar digan si se cumplió, cuánto se hizo cad
    desplegable de donadores, top de donadores, «Copiar CSV»). Las tablas se desplazan dentro de su tarjeta con las barras
    de la app, cabecera y columna «Día» fijas.
 
+8. **Ajuste manual**: el canal `retos` admite `add` con un número negativo y un `day` opcional (día local). La app lo usa
+   en «Ajustar progreso» (pones el total real y se suma o resta la diferencia al día elegido, sin restar más de lo que
+   ese día tiene). Sirve también en un reto terminado: el resultado se recalcula.
+
 ## Consecuencias
 
 - Sin dependencias nuevas. Sin cambios en `mod-protocol.ts` ni en `live-event.ts`.

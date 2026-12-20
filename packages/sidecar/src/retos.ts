@@ -154,7 +154,7 @@ export class RetosEngine extends EventEmitter {
   }
 
   /** Control manual (pruebas): `add` suma al día de hoy (o al día de inicio si aún no empieza); `reset` borra lo contado; `finish` lo termina ya. */
-  control(id: string, op: "add" | "reset" | "finish", value?: number): boolean {
+  control(id: string, op: "add" | "reset" | "finish", value?: number, day?: string): boolean {
     const r = this.find(id);
     if (!r) return false;
     if (op === "reset") {
@@ -162,10 +162,23 @@ export class RetosEngine extends EventEmitter {
     } else if (op === "finish") {
       if (!r.state.finished) this.finish(r, r.state.total >= r.config.target ? "cumplio" : "no-cumplio", this.now());
     } else {
-      if (r.state.finished) return true;
-      const at = r.config.endAt === null ? Math.max(this.now(), r.config.startAt) : Math.min(Math.max(this.now(), r.config.startAt), r.config.endAt - 1);
-      this.add(r, Math.round(value ?? 0), at, null);
-      this.checkReached(r);
+      // Sumar (o restar con un número negativo) a mano: pruebas y ajustes, p. ej. si se perdió el progreso. Sin `day` va a hoy.
+      let at: number;
+      if (day) {
+        at = new Date(`${day}T12:00`).getTime();
+        if (!Number.isFinite(at)) return false;
+      } else {
+        at = r.config.endAt === null ? Math.max(this.now(), r.config.startAt) : Math.min(Math.max(this.now(), r.config.startAt), r.config.endAt - 1);
+      }
+      let amount = Math.round(value ?? 0);
+      if (amount < 0) {
+        // no se puede restar más de lo que tiene ese día
+        const have = r.state.days.find((d) => d.day === localDayKey(at))?.total ?? 0;
+        amount = -Math.min(-amount, have);
+      }
+      this.add(r, amount, at, null);
+      if (r.state.finished) r.state.finished.result = r.state.total >= r.config.target ? "cumplio" : "no-cumplio";
+      else this.checkReached(r);
     }
     this.changed();
     return true;
