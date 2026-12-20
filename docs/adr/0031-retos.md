@@ -13,8 +13,10 @@ rango de fecha y hora, que al terminar digan si se cumplió, cuánto se hizo cad
    `retos.json` y su canal WS `retos`. No se mezcla con `GoalsEngine` para no tocar lo que ya funciona (un reto tiene
    ventana de tiempo, resultado final y detalle por día; una meta no). La lógica de combos de regalos se repite a
    propósito en vez de refactorizar `goals.ts`.
-2. **Ventana**: `startAt`/`endAt` en milisegundos (la app los arma con la fecha y la hora de la PC). Solo cuenta lo que
-   llega con `startAt ≤ ahora < endAt` y mientras StreamTok está conectado al LIVE.
+2. **Ventana**: `startAt`/`endAt` en milisegundos (la app los arma con la fecha y la hora de la PC). Inicio: «empezar
+   ahora» (el instante de guardar) o una fecha. Final: una fecha o **libre** (`endAt = null`): el reto termina cuando lo
+   terminas tú («Terminar reto») o al llegar a la meta con `closeOnReach`. Solo cuenta lo que llega con
+   `startAt ≤ ahora < endAt` y mientras StreamTok está conectado al LIVE.
 3. **Días** = día local de la PC (00:00–23:59). Cada día guarda su total y los donadores (`@usuario`, nombre, foto,
    monedas), con tope de 500 donadores por día (se descarta el menor). Los días sin LIVE salen con 0.
 4. **Fin**: un tick de 1 s cierra los retos vencidos con `cumplio` / `no-cumplio`; al abrir la app también se cierran los

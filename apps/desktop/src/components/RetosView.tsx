@@ -138,7 +138,7 @@ export function RetosView({ client }: { client: SidecarClient | null }) {
                     <optgroup key={status} label={STATUS_LABEL[status]}>
                       {list.map((r) => (
                         <option key={r.config.id} value={r.config.id}>
-                          {r.config.title || r.config.id} · {stamp(r.config.startAt).split(" · ")[0]} → {stamp(r.config.endAt).split(" · ")[0]}
+                          {r.config.title || r.config.id} · {stamp(r.config.startAt).split(" · ")[0]} → {r.config.endAt === null ? "sin fin" : stamp(r.config.endAt).split(" · ")[0]}
                         </option>
                       ))}
                     </optgroup>
@@ -150,7 +150,7 @@ export function RetosView({ client }: { client: SidecarClient | null }) {
             {reto && (
               <span style={{ fontSize: 12.5, fontWeight: 700, color: STATUS_COLOR[retoStatus(reto, serverNow)] }}>
                 ● {STATUS_LABEL[retoStatus(reto, serverNow)]}
-                {retoStatus(reto, serverNow) === "en-curso" && ` · faltan ${retoRemainingText(reto.config.endAt, serverNow)}`}
+                {retoStatus(reto, serverNow) === "en-curso" && (reto.config.endAt === null ? " · sin fecha final" : ` · faltan ${retoRemainingText(reto.config.endAt, serverNow)}`)}
                 {retoStatus(reto, serverNow) === "programado" && ` · empieza en ${retoRemainingText(reto.config.startAt, serverNow)}`}
               </span>
             )}
@@ -180,6 +180,9 @@ function RetoBlock({
   const [giftText, setGiftText] = useState(draft.giftId ? String(draft.giftId) : "");
   const [error, setError] = useState<string | null>(null);
   const [designOpen, setDesignOpen] = useState(false);
+  // Inicio: «ahora» (al guardar) o una fecha; fin: libre (lo terminas tú) o una fecha. Un reto ya creado muestra sus fechas.
+  const [startMode, setStartMode] = useState<"now" | "date">(initial ? "date" : "now");
+  const [endMode, setEndMode] = useState<"free" | "date">(initial && initial.endAt === null ? "free" : "date");
   const usesGift = draft.metric === "coins" || draft.metric === "gifts";
   const unit = RETO_METRICS.find((m) => m.id === draft.metric)?.unit ?? "";
 
@@ -191,7 +194,9 @@ function RetoBlock({
       for (let n = 2; takenIds.includes(id); n++) id = `${base}-${n}`;
     }
     const giftId = usesGift && giftText.trim() !== "" ? Number(giftText) : undefined;
-    const parsed = RetoConfigSchema.safeParse({ ...draft, id, giftId });
+    const startAt = startMode === "now" ? Date.now() : draft.startAt;
+    const endAt: number | null = endMode === "free" ? null : (draft.endAt ?? startAt + 7 * 86400000);
+    const parsed = RetoConfigSchema.safeParse({ ...draft, id, giftId, startAt, endAt });
     if (!parsed.success) {
       setError(parsed.error.issues.map((i) => i.message).join("; "));
       return;
@@ -201,7 +206,7 @@ function RetoBlock({
     toast.success(initial ? "Reto guardado" : "Reto creado");
     if (!initial) onCreated(parsed.data.id);
   }
-  const { dialog } = useUnsavedGuard({ draft, giftText }, () => undefined, submit);
+  const { dialog } = useUnsavedGuard({ draft, giftText, startMode, endMode }, () => undefined, submit);
 
   const setDate = (which: "startAt" | "endAt", date: string, time: string) => {
     const ms = toMs(date, time);
@@ -244,24 +249,58 @@ function RetoBlock({
         </div>
 
         <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "flex-end" }}>
-          <Field label="Fecha de inicio" hint="">
-            <input type="date" value={dateInput(draft.startAt)} onChange={(e) => e.target.value && setDate("startAt", e.target.value, timeInput(draft.startAt))} style={{ ...inputStyle, colorScheme: "dark" }} />
-          </Field>
-          <Field label="Hora de inicio" hint="hora de esta PC">
-            <input type="time" value={timeInput(draft.startAt)} onChange={(e) => e.target.value && setDate("startAt", dateInput(draft.startAt), e.target.value)} style={{ ...inputStyle, colorScheme: "dark" }} />
-          </Field>
-          <Field label="Fecha final" hint="">
-            <input type="date" value={dateInput(draft.endAt)} onChange={(e) => e.target.value && setDate("endAt", e.target.value, timeInput(draft.endAt))} style={{ ...inputStyle, colorScheme: "dark" }} />
-          </Field>
-          <Field label="Hora final" hint="hora de esta PC">
-            <input type="time" value={timeInput(draft.endAt)} onChange={(e) => e.target.value && setDate("endAt", dateInput(draft.endAt), e.target.value)} style={{ ...inputStyle, colorScheme: "dark" }} />
-          </Field>
+          <div style={{ width: 220 }}>
+            <Field label="Inicio" hint="">
+              <select value={startMode} onChange={(e) => setStartMode(e.target.value as "now" | "date")} style={inputStyle}>
+                <option value="now">Empezar ahora (al guardar)</option>
+                <option value="date">Elegir fecha y hora</option>
+              </select>
+            </Field>
+          </div>
+          {startMode === "date" && (
+            <>
+              <Field label="Fecha de inicio" hint="">
+                <input type="date" value={dateInput(draft.startAt)} onChange={(e) => e.target.value && setDate("startAt", e.target.value, timeInput(draft.startAt))} style={{ ...inputStyle, colorScheme: "dark" }} />
+              </Field>
+              <Field label="Hora de inicio" hint="hora de esta PC">
+                <input type="time" value={timeInput(draft.startAt)} onChange={(e) => e.target.value && setDate("startAt", dateInput(draft.startAt), e.target.value)} style={{ ...inputStyle, colorScheme: "dark" }} />
+              </Field>
+            </>
+          )}
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "flex-end" }}>
+          <div style={{ width: 220 }}>
+            <Field label="Final" hint="">
+              <select
+                value={endMode}
+                onChange={(e) => {
+                  const m = e.target.value as "free" | "date";
+                  setEndMode(m);
+                  if (m === "date" && draft.endAt === null) setDraft({ ...draft, endAt: new Date(new Date(draft.startAt).getFullYear(), new Date(draft.startAt).getMonth(), new Date(draft.startAt).getDate() + 7, 23, 59).getTime() });
+                }}
+                style={inputStyle}
+              >
+                <option value="free">Sin fecha final (lo termino yo)</option>
+                <option value="date">Elegir fecha y hora</option>
+              </select>
+            </Field>
+          </div>
+          {endMode === "date" && (
+            <>
+              <Field label="Fecha final" hint="">
+                <input type="date" value={dateInput(draft.endAt ?? 0)} onChange={(e) => e.target.value && setDate("endAt", e.target.value, timeInput(draft.endAt ?? 0))} style={{ ...inputStyle, colorScheme: "dark" }} />
+              </Field>
+              <Field label="Hora final" hint="hora de esta PC">
+                <input type="time" value={timeInput(draft.endAt ?? 0)} onChange={(e) => e.target.value && setDate("endAt", dateInput(draft.endAt ?? 0), e.target.value)} style={{ ...inputStyle, colorScheme: "dark" }} />
+              </Field>
+            </>
+          )}
         </div>
 
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
           <input type="checkbox" checked={draft.closeOnReach} onChange={(e) => setDraft({ ...draft, closeOnReach: e.target.checked })} />
           Cerrar el reto al llegar a la meta
-          <span style={{ fontSize: 11.5, color: "#7C7E88" }}>(si no, sigue contando hasta la fecha final)</span>
+          <span style={{ fontSize: 11.5, color: "#7C7E88" }}>(si no, sigue contando hasta la fecha final, o hasta que lo termines)</span>
         </label>
 
         {error && <div style={{ color: "#E5484D", fontSize: 12.5 }}>{error}</div>}
@@ -283,6 +322,15 @@ function RetoBlock({
             {reto && retoStatus(reto, serverNow) !== "terminado" && <RetoTestRunner reto={reto} api={api} />}
             {reto && retoStatus(reto, serverNow) !== "terminado" && (
               <Btn onClick={() => api.control(reto.config.id, "add", Math.max(1, Math.round(reto.config.target * 0.1)))}>Testear (+10 %)</Btn>
+            )}
+            {reto && retoStatus(reto, serverNow) === "en-curso" && (
+              <Btn
+                onClick={() => {
+                  if (window.confirm(`¿Terminar ya el reto “${reto.config.title || reto.config.id}”? Se cierra con lo contado hasta ahora.`)) api.control(reto.config.id, "finish");
+                }}
+              >
+                Terminar reto
+              </Btn>
             )}
             {reto && <Btn onClick={() => api.control(reto.config.id, "reset")}>Reiniciar</Btn>}
             {reto && (
@@ -399,7 +447,7 @@ function buildCsv(reto: Reto, rows: RetoDay[]): string {
 function RetoResults({ reto, serverNow }: { reto: Reto; serverNow: number }) {
   const { config, state } = reto;
   const status = retoStatus(reto, serverNow);
-  const rows = useMemo(() => retoDayRows(config, state.days), [config, state.days]);
+  const rows = useMemo(() => retoDayRows(config, state.days, state.finished?.at ?? serverNow), [config, state.days, state.finished, serverNow]);
   const top = useMemo(() => retoTopDonors(state.days), [state.days]);
   const [open, setOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -411,7 +459,7 @@ function RetoResults({ reto, serverNow }: { reto: Reto; serverNow: number }) {
   const unit = RETO_METRICS.find((m) => m.id === config.metric)?.unit ?? "";
   const today = localDayKey(serverNow);
   const firstKey = localDayKey(config.startAt);
-  const lastKey = localDayKey(config.endAt);
+  const lastKey = config.endAt === null ? null : localDayKey(config.endAt);
   let acc = 0;
 
   async function copyCsv() {
@@ -461,7 +509,7 @@ function RetoResults({ reto, serverNow }: { reto: Reto; serverNow: number }) {
               acc += r.total;
               const d1 = r.donors[0];
               const isOpen = open === r.day;
-              const note = r.day === firstKey ? ` (desde ${pad(new Date(config.startAt).getHours())}:${pad(new Date(config.startAt).getMinutes())})` : r.day === lastKey ? ` (hasta ${pad(new Date(config.endAt).getHours())}:${pad(new Date(config.endAt).getMinutes())})` : "";
+              const note = r.day === firstKey ? ` (desde ${pad(new Date(config.startAt).getHours())}:${pad(new Date(config.startAt).getMinutes())})` : config.endAt !== null && r.day === lastKey ? ` (hasta ${pad(new Date(config.endAt).getHours())}:${pad(new Date(config.endAt).getMinutes())})` : "";
               return (
                 <RowGroup key={r.day}>
                   <tr onClick={() => r.donors.length > 0 && setOpen(isOpen ? null : r.day)} style={{ cursor: r.donors.length ? "pointer" : "default", opacity: r.day > today && status !== "terminado" ? 0.5 : 1 }}>

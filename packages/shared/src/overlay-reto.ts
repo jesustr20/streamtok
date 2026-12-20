@@ -102,24 +102,25 @@ const RETO_JS = `
     rootEl.classList.remove("hidden");
     var c = reto.config, s = reto.state, now = Date.now() + offset;
     applyStyle(c.style || {});
-    var finished = !!s.finished || now >= c.endAt;
+    var finished = !!s.finished || (c.endAt !== null && now >= c.endAt);
+    var endMs = c.endAt !== null ? c.endAt : (s.finished ? s.finished.at : now);
     $("live").classList.toggle("hidden", finished);
     $("end").classList.toggle("hidden", !finished);
     var unit = UNITS[c.metric] || "";
     if (!finished) {
       $("d1").textContent = "Inicio: " + stamp(c.startAt);
-      $("d2").textContent = "Fin: " + stamp(c.endAt);
+      $("d2").textContent = c.endAt === null ? "Sin fecha final" : "Fin: " + stamp(c.endAt);
       var p = c.target > 0 ? Math.max(0, Math.min(100, (s.total / c.target) * 100)) : 0;
       $("fill").style.width = p + "%";
       $("ptxt").textContent = (c.title ? c.title + " - " : "") + Math.floor(p) + "% " + unit;
-      $("left").textContent = now < c.startAt ? "Empieza en " + remaining(c.startAt, now) : "Quedan " + remaining(c.endAt, now);
+      $("left").textContent = now < c.startAt ? "Empieza en " + remaining(c.startAt, now) : c.endAt === null ? "" : "Quedan " + remaining(c.endAt, now);
       setTimeout(function () { document.body.classList.add("ready"); }, 50);
       return;
     }
     var ok = s.finished ? s.finished.result === "cumplio" : s.total >= c.target;
     var card = $("end");
     card.className = "card " + (ok ? "ok" : "no");
-    $("kick").textContent = "Reto terminado \\u00b7 " + stamp(c.startAt).split(" \\u00b7 ")[0] + " \\u2192 " + stamp(c.endAt).split(" \\u00b7 ")[0];
+    $("kick").textContent = "Reto terminado \\u00b7 " + stamp(c.startAt).split(" \\u00b7 ")[0] + " \\u2192 " + stamp(endMs).split(" \\u00b7 ")[0];
     $("verdict").textContent = ok ? "\\u00a1SE CUMPLI\\u00d3!" : "NO SE CUMPLI\\u00d3";
     $("rtitle").textContent = c.title || "";
     $("rtitle").classList.toggle("hidden", !c.title);
@@ -129,7 +130,7 @@ const RETO_JS = `
     for (var i = 0; i < s.days.length; i++) byDay[s.days[i].day] = s.days[i].total;
     var rows = [], cur = new Date(c.startAt);
     cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate());
-    var last = dayKey(c.endAt);
+    var last = dayKey(endMs);
     for (var n = 0; n < 60; n++) {
       var key = dayKey(cur.getTime());
       rows.push({ key: key, dow: cur.getDay(), total: byDay[key] || 0, date: new Date(cur.getTime()) });
