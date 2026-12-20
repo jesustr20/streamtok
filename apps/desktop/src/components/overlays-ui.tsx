@@ -125,7 +125,7 @@ function roundUp(n: number): number {
   return Math.ceil(n / 10) * 10 + 10;
 }
 
-function UrlRow({ label, url, note }: { label: string; url: string; note: string }) {
+export function UrlRow({ label, url, note }: { label: string; url: string; note: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
