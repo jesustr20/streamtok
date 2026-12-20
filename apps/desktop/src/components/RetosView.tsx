@@ -180,6 +180,7 @@ function RetoBlock({
   const [giftText, setGiftText] = useState(draft.giftId ? String(draft.giftId) : "");
   const [error, setError] = useState<string | null>(null);
   const [designOpen, setDesignOpen] = useState(false);
+  const [confirm, setConfirm] = useState<null | "borrar" | "terminar">(null);
   // Inicio: «ahora» (al guardar) o una fecha; fin: libre (lo terminas tú) o una fecha. Un reto ya creado muestra sus fechas.
   const [startMode, setStartMode] = useState<"now" | "date">(initial ? "date" : "now");
   const [endMode, setEndMode] = useState<"free" | "date">(initial && initial.endAt === null ? "free" : "date");
@@ -276,7 +277,14 @@ function RetoBlock({
                 onChange={(e) => {
                   const m = e.target.value as "free" | "date";
                   setEndMode(m);
-                  if (m === "date" && draft.endAt === null) setDraft({ ...draft, endAt: new Date(new Date(draft.startAt).getFullYear(), new Date(draft.startAt).getMonth(), new Date(draft.startAt).getDate() + 7, 23, 59).getTime() });
+                  const sd = new Date(draft.startAt);
+                  const endAt = m === "free" ? null : (draft.endAt ?? new Date(sd.getFullYear(), sd.getMonth(), sd.getDate() + 7, 23, 59).getTime());
+                  setDraft({ ...draft, endAt });
+                  // en un reto ya creado, quitar o poner la fecha final se aplica al instante (overlay incluido); lo demás sigue con «Guardar reto»
+                  if (initial) {
+                    api.save({ ...initial, endAt });
+                    toast.success(m === "free" ? "Sin fecha final: el reto sigue hasta que lo termines" : "Fecha final activada");
+                  }
                 }}
                 style={inputStyle}
               >
@@ -323,30 +331,39 @@ function RetoBlock({
             {reto && retoStatus(reto, serverNow) !== "terminado" && (
               <Btn onClick={() => api.control(reto.config.id, "add", Math.max(1, Math.round(reto.config.target * 0.1)))}>Testear (+10 %)</Btn>
             )}
-            {reto && retoStatus(reto, serverNow) === "en-curso" && (
-              <Btn
-                onClick={() => {
-                  if (window.confirm(`¿Terminar ya el reto “${reto.config.title || reto.config.id}”? Se cierra con lo contado hasta ahora.`)) api.control(reto.config.id, "finish");
-                }}
-              >
-                Terminar reto
-              </Btn>
-            )}
+            {reto && retoStatus(reto, serverNow) === "en-curso" && <Btn onClick={() => setConfirm("terminar")}>Terminar reto</Btn>}
             {reto && <Btn onClick={() => api.control(reto.config.id, "reset")}>Reiniciar</Btn>}
-            {reto && (
-              <Btn
-                onClick={() => {
-                  if (window.confirm(`¿Borrar el reto “${reto.config.title || reto.config.id}”? Se pierde lo contado y su enlace dejará de mostrar nada.`)) api.remove(reto.config.id);
-                }}
-              >
-                Borrar
-              </Btn>
-            )}
+            {reto && <Btn onClick={() => setConfirm("borrar")}>Eliminar reto</Btn>}
             <Btn primary onClick={submit}>
               {initial ? "Guardar reto" : "Crear reto"}
             </Btn>
           </div>
         </div>
+        {reto && confirm && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", borderRadius: 10, border: `1px solid ${confirm === "borrar" ? "#A83B3B" : "#2A2C33"}`, background: confirm === "borrar" ? "#2A1214" : "#1B1C23" }}>
+            <span style={{ fontSize: 13 }}>
+              {confirm === "borrar"
+                ? `¿Eliminar el reto “${reto.config.title || reto.config.id}”? Se pierde todo lo contado y su enlace dejará de mostrar algo.`
+                : `¿Terminar ya el reto “${reto.config.title || reto.config.id}”? Se cierra con lo contado hasta ahora.`}
+            </span>
+            <Btn
+              primary
+              onClick={() => {
+                if (confirm === "borrar") {
+                  api.remove(reto.config.id);
+                  toast.success("Reto eliminado");
+                } else {
+                  api.control(reto.config.id, "finish");
+                  toast.success("Reto terminado");
+                }
+                setConfirm(null);
+              }}
+            >
+              {confirm === "borrar" ? "Sí, eliminar" : "Sí, terminar"}
+            </Btn>
+            <Btn onClick={() => setConfirm(null)}>Cancelar</Btn>
+          </div>
+        )}
         {reto && (
           <div style={{ fontSize: 11.5, color: "#7C7E88" }}>
             Las pruebas (test, +10 %) suman al día de hoy; “Reiniciar” pone el reto en 0. Si cambias las fechas de un reto terminado, se vuelve a abrir.
