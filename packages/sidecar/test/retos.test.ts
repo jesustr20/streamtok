@@ -177,4 +177,30 @@ describe("RetosEngine — gestión y guardado", () => {
     e.control("r1", "finish");
     expect(get().state.finished?.result).toBe("no-cumplio");
   });
+
+  it("ajuste manual: suma a un día elegido (aunque sea de otro día)", () => {
+    const { e, get } = make(cfg(), D(2026, 12, 22, 9));
+    e.control("r1", "add", 500, "2026-12-20");
+    expect(get().state.total).toBe(500);
+    expect(get().state.days.map((d) => [d.day, d.total])).toEqual([["2026-12-20", 500]]);
+  });
+
+  it("ajuste manual: restar no baja de lo que tiene el día", () => {
+    const { e, get } = make(cfg(), D(2026, 12, 20, 9));
+    e.handleLiveEvent(gift(40));
+    e.control("r1", "add", -100);
+    expect(get().state.total).toBe(0);
+    expect(get().state.days[0].total).toBe(0);
+  });
+
+  it("ajuste manual en un reto terminado recalcula el resultado", () => {
+    const { e, clock, get } = make(cfg(), D(2026, 12, 20, 9));
+    e.handleLiveEvent(gift(40));
+    clock.t = D(2026, 12, 28);
+    e.tick();
+    expect(get().state.finished?.result).toBe("no-cumplio");
+    e.control("r1", "add", 60, "2026-12-21");
+    expect(get().state.total).toBe(100);
+    expect(get().state.finished?.result).toBe("cumplio");
+  });
 });

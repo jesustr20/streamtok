@@ -180,7 +180,7 @@ function RetoBlock({
   const [giftText, setGiftText] = useState(draft.giftId ? String(draft.giftId) : "");
   const [error, setError] = useState<string | null>(null);
   const [designOpen, setDesignOpen] = useState(false);
-  const [confirm, setConfirm] = useState<null | "borrar" | "terminar">(null);
+  const [confirm, setConfirm] = useState<null | "borrar" | "terminar" | "reiniciar">(null);
   // Inicio: «ahora» (al guardar) o una fecha; fin: libre (lo terminas tú) o una fecha. Un reto ya creado muestra sus fechas.
   const [startMode, setStartMode] = useState<"now" | "date">(initial ? "date" : "now");
   const [endMode, setEndMode] = useState<"free" | "date">(initial && initial.endAt === null ? "free" : "date");
@@ -214,162 +214,191 @@ function RetoBlock({
     if (Number.isFinite(ms)) setDraft((d) => ({ ...d, [which]: ms }));
   };
 
+  const sectionTitle: CSSProperties = { fontSize: 11.5, fontWeight: 700, letterSpacing: 0.6, textTransform: "uppercase", color: "#7C7E88" };
+  const divider: CSSProperties = { height: 1, background: "#2A2C33", margin: "2px 0" };
+  const whenGrid: CSSProperties = { display: "grid", gridTemplateColumns: "minmax(230px, 1.3fr) minmax(150px, 1fr) minmax(120px, 0.8fr)", gap: 14, alignItems: "end" };
+  const muted: CSSProperties = { gridColumn: "2 / 4", fontSize: 12.5, color: "#7C7E88", paddingBottom: 9 };
+  const dateStyle: CSSProperties = { ...inputStyle, colorScheme: "dark" };
+  const status = reto ? retoStatus(reto, serverNow) : null;
+  const pct = reto ? Math.floor((reto.state.total / reto.config.target) * 100) : 0;
+  const today = reto?.state.days.find((d) => d.day === localDayKey(serverNow))?.total ?? 0;
+
   return (
     <>
       {dialog}
       <Card title={initial ? (initial.title || "Reto").toUpperCase() : "NUEVO RETO"}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "flex-end" }}>
-          <div style={{ width: 170 }}>
-            <Field label="Qué se cuenta" hint="">
-              <select value={draft.metric} onChange={(e) => setDraft({ ...draft, metric: e.target.value as RetoConfig["metric"] })} style={inputStyle}>
-                {RETO_METRICS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <div style={{ width: 130 }}>
-            <Field label="Meta" hint={unit}>
-              <NumberField value={draft.target} min={1} integer onCommit={(v) => setDraft({ ...draft, target: v })} />
-            </Field>
-          </div>
-          <div style={{ width: 240 }}>
+        <div style={sectionTitle}>Qué se cuenta</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 14, alignItems: "end" }}>
+          <div style={{ gridColumn: "span 2" }}>
             <Field label="Título" hint="lo muestra el overlay">
               <input value={draft.title} maxLength={60} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="Reto de la semana" style={inputStyle} />
             </Field>
           </div>
+          <Field label="Qué se cuenta" hint=" ">
+            <select value={draft.metric} onChange={(e) => setDraft({ ...draft, metric: e.target.value as RetoConfig["metric"] })} style={inputStyle}>
+              {RETO_METRICS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Meta" hint={unit}>
+            <NumberField value={draft.target} min={1} integer onCommit={(v) => setDraft({ ...draft, target: v })} />
+          </Field>
           {usesGift && (
-            <div style={{ width: 150 }}>
-              <Field label="Solo este regalo (id)" hint="vacío = cualquiera">
+            <div style={{ gridColumn: "span 2" }}>
+              <Field label="Solo este regalo (id)" hint="vacío = cualquier regalo">
                 <input value={giftText} inputMode="numeric" onChange={(e) => setGiftText(e.target.value)} style={inputStyle} />
               </Field>
             </div>
           )}
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "flex-end" }}>
-          <div style={{ width: 220 }}>
-            <Field label="Inicio" hint="">
-              <select value={startMode} onChange={(e) => setStartMode(e.target.value as "now" | "date")} style={inputStyle}>
-                <option value="now">Empezar ahora (al guardar)</option>
-                <option value="date">Elegir fecha y hora</option>
-              </select>
-            </Field>
-          </div>
-          {startMode === "date" && (
+        <div style={divider} />
+        <div style={sectionTitle}>Cuándo</div>
+        <div style={whenGrid}>
+          <Field label="Inicio" hint="">
+            <select value={startMode} onChange={(e) => setStartMode(e.target.value as "now" | "date")} style={inputStyle}>
+              <option value="now">Empezar ahora (al guardar)</option>
+              <option value="date">Elegir fecha y hora</option>
+            </select>
+          </Field>
+          {startMode === "date" ? (
             <>
-              <Field label="Fecha de inicio" hint="">
-                <input type="date" value={dateInput(draft.startAt)} onChange={(e) => e.target.value && setDate("startAt", e.target.value, timeInput(draft.startAt))} style={{ ...inputStyle, colorScheme: "dark" }} />
+              <Field label="Fecha" hint="">
+                <input type="date" value={dateInput(draft.startAt)} onChange={(e) => e.target.value && setDate("startAt", e.target.value, timeInput(draft.startAt))} style={dateStyle} />
               </Field>
-              <Field label="Hora de inicio" hint="hora de esta PC">
-                <input type="time" value={timeInput(draft.startAt)} onChange={(e) => e.target.value && setDate("startAt", dateInput(draft.startAt), e.target.value)} style={{ ...inputStyle, colorScheme: "dark" }} />
+              <Field label="Hora (de esta PC)" hint="">
+                <input type="time" value={timeInput(draft.startAt)} onChange={(e) => e.target.value && setDate("startAt", dateInput(draft.startAt), e.target.value)} style={dateStyle} />
               </Field>
             </>
+          ) : (
+            <div style={muted}>Empieza a contar en cuanto guardes el reto.</div>
           )}
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 14, alignItems: "flex-end" }}>
-          <div style={{ width: 220 }}>
-            <Field label="Final" hint="">
-              <select
-                value={endMode}
-                onChange={(e) => {
-                  const m = e.target.value as "free" | "date";
-                  setEndMode(m);
-                  const sd = new Date(draft.startAt);
-                  const endAt = m === "free" ? null : (draft.endAt ?? new Date(sd.getFullYear(), sd.getMonth(), sd.getDate() + 7, 23, 59).getTime());
-                  setDraft({ ...draft, endAt });
-                  // en un reto ya creado, quitar o poner la fecha final se aplica al instante (overlay incluido); lo demás sigue con «Guardar reto»
-                  if (initial) {
-                    api.save({ ...initial, endAt });
-                    toast.success(m === "free" ? "Sin fecha final: el reto sigue hasta que lo termines" : "Fecha final activada");
-                  }
-                }}
-                style={inputStyle}
-              >
-                <option value="free">Sin fecha final (lo termino yo)</option>
-                <option value="date">Elegir fecha y hora</option>
-              </select>
-            </Field>
-          </div>
-          {endMode === "date" && (
+          <Field label="Final" hint="">
+            <select
+              value={endMode}
+              onChange={(e) => {
+                const m = e.target.value as "free" | "date";
+                setEndMode(m);
+                const sd = new Date(draft.startAt);
+                const endAt = m === "free" ? null : (draft.endAt ?? new Date(sd.getFullYear(), sd.getMonth(), sd.getDate() + 7, 23, 59).getTime());
+                setDraft({ ...draft, endAt });
+                // en un reto ya creado, quitar o poner la fecha final se aplica al instante (overlay incluido); lo demás sigue con «Guardar reto»
+                if (initial) {
+                  api.save({ ...initial, endAt });
+                  toast.success(m === "free" ? "Sin fecha final: el reto sigue hasta que lo termines" : "Fecha final activada");
+                }
+              }}
+              style={inputStyle}
+            >
+              <option value="free">Sin fecha final (lo termino yo)</option>
+              <option value="date">Elegir fecha y hora</option>
+            </select>
+          </Field>
+          {endMode === "date" ? (
             <>
-              <Field label="Fecha final" hint="">
-                <input type="date" value={dateInput(draft.endAt ?? 0)} onChange={(e) => e.target.value && setDate("endAt", e.target.value, timeInput(draft.endAt ?? 0))} style={{ ...inputStyle, colorScheme: "dark" }} />
+              <Field label="Fecha" hint="">
+                <input type="date" value={dateInput(draft.endAt ?? 0)} onChange={(e) => e.target.value && setDate("endAt", e.target.value, timeInput(draft.endAt ?? 0))} style={dateStyle} />
               </Field>
-              <Field label="Hora final" hint="hora de esta PC">
-                <input type="time" value={timeInput(draft.endAt ?? 0)} onChange={(e) => e.target.value && setDate("endAt", dateInput(draft.endAt ?? 0), e.target.value)} style={{ ...inputStyle, colorScheme: "dark" }} />
+              <Field label="Hora (de esta PC)" hint="">
+                <input type="time" value={timeInput(draft.endAt ?? 0)} onChange={(e) => e.target.value && setDate("endAt", dateInput(draft.endAt ?? 0), e.target.value)} style={dateStyle} />
               </Field>
             </>
+          ) : (
+            <div style={muted}>Sigue contando hasta que pulses «Terminar reto».</div>
           )}
         </div>
-
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer" }}>
           <input type="checkbox" checked={draft.closeOnReach} onChange={(e) => setDraft({ ...draft, closeOnReach: e.target.checked })} />
           Cerrar el reto al llegar a la meta
-          <span style={{ fontSize: 11.5, color: "#7C7E88" }}>(si no, sigue contando hasta la fecha final, o hasta que lo termines)</span>
+          <span style={{ fontSize: 11.5, color: "#7C7E88" }}>(si no, sigue contando hasta la fecha final o hasta que lo termines)</span>
         </label>
 
         {error && <div style={{ color: "#E5484D", fontSize: 12.5 }}>{error}</div>}
-
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          {reto && (
-            <div style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
-              {nf(reto.state.total)} <span style={{ color: "#5B5D66" }}>/</span> {nf(reto.config.target)}
-              <span style={{ fontSize: 12.5, color: "#9A9CA5", fontWeight: 500, marginLeft: 8 }}>
-                {Math.floor((reto.state.total / reto.config.target) * 100)}% · {unit}
-                {(() => {
-                  const today = reto.state.days.find((d) => d.day === localDayKey(serverNow));
-                  return today ? ` · hoy ${nf(today.total)}` : "";
-                })()}
-              </span>
-            </div>
-          )}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginLeft: "auto" }}>
-            {reto && retoStatus(reto, serverNow) !== "terminado" && <RetoTestRunner reto={reto} api={api} />}
-            {reto && retoStatus(reto, serverNow) !== "terminado" && (
-              <Btn onClick={() => api.control(reto.config.id, "add", Math.max(1, Math.round(reto.config.target * 0.1)))}>Testear (+10 %)</Btn>
-            )}
-            {reto && retoStatus(reto, serverNow) === "en-curso" && <Btn onClick={() => setConfirm("terminar")}>Terminar reto</Btn>}
-            {reto && <Btn onClick={() => api.control(reto.config.id, "reset")}>Reiniciar</Btn>}
-            {reto && <Btn onClick={() => setConfirm("borrar")}>Eliminar reto</Btn>}
+        {reto && confirm === "borrar" && (
+          <ConfirmBar
+            danger
+            text={`¿Eliminar el reto “${reto.config.title || reto.config.id}”? Se pierde todo lo contado y su enlace dejará de mostrar algo.`}
+            yes="Sí, eliminar"
+            onYes={() => {
+              api.remove(reto.config.id);
+              toast.success("Reto eliminado");
+              setConfirm(null);
+            }}
+            onNo={() => setConfirm(null)}
+          />
+        )}
+        <div style={divider} />
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {reto && <Btn onClick={() => setConfirm("borrar")}>Eliminar reto</Btn>}
+          <div style={{ marginLeft: "auto" }}>
             <Btn primary onClick={submit}>
               {initial ? "Guardar reto" : "Crear reto"}
             </Btn>
           </div>
         </div>
-        {reto && confirm && (
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", borderRadius: 10, border: `1px solid ${confirm === "borrar" ? "#A83B3B" : "#2A2C33"}`, background: confirm === "borrar" ? "#2A1214" : "#1B1C23" }}>
-            <span style={{ fontSize: 13 }}>
-              {confirm === "borrar"
-                ? `¿Eliminar el reto “${reto.config.title || reto.config.id}”? Se pierde todo lo contado y su enlace dejará de mostrar algo.`
-                : `¿Terminar ya el reto “${reto.config.title || reto.config.id}”? Se cierra con lo contado hasta ahora.`}
+      </Card>
+
+      {reto && status && (
+        <Card title="Progreso">
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 28, fontWeight: 800, fontFamily: "'Space Grotesk', sans-serif", fontVariantNumeric: "tabular-nums" }}>
+              {nf(reto.state.total)} <span style={{ color: "#5B5D66" }}>/</span> {nf(reto.config.target)}
             </span>
-            <Btn
-              primary
-              onClick={() => {
-                if (confirm === "borrar") {
-                  api.remove(reto.config.id);
-                  toast.success("Reto eliminado");
-                } else {
-                  api.control(reto.config.id, "finish");
-                  toast.success("Reto terminado");
-                }
+            <span style={{ fontSize: 13, color: "#9A9CA5" }}>
+              {pct}% · {unit} · hoy {nf(today)}
+            </span>
+          </div>
+          <div style={{ height: 10, borderRadius: 5, background: "#23252C", overflow: "hidden" }}>
+            <div style={{ height: "100%", width: `${Math.min(100, Math.max(0, pct))}%`, background: ACCENT, transition: "width .3s" }} />
+          </div>
+
+          <div style={divider} />
+          <div style={sectionTitle}>Ajustar progreso</div>
+          <AdjustBox reto={reto} api={api} serverNow={serverNow} />
+
+          <div style={divider} />
+          <div style={{ display: "flex", gap: 24, flexWrap: "wrap" }}>
+            {status !== "terminado" && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={sectionTitle}>Pruebas</div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <RetoTestRunner reto={reto} api={api} />
+                  <Btn onClick={() => api.control(reto.config.id, "add", Math.max(1, Math.round(reto.config.target * 0.1)))}>Testear (+10 %)</Btn>
+                </div>
+              </div>
+            )}
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={sectionTitle}>Reto</div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {status === "en-curso" && <Btn onClick={() => setConfirm("terminar")}>Terminar reto</Btn>}
+                <Btn onClick={() => setConfirm("reiniciar")}>Reiniciar progreso</Btn>
+              </div>
+            </div>
+          </div>
+          {(confirm === "terminar" || confirm === "reiniciar") && (
+            <ConfirmBar
+              text={
+                confirm === "terminar"
+                  ? `¿Terminar ya el reto “${reto.config.title || reto.config.id}”? Se cierra con lo contado hasta ahora.`
+                  : "¿Reiniciar el progreso? Todo lo contado vuelve a 0 (el reto sigue con sus fechas)."
+              }
+              yes={confirm === "terminar" ? "Sí, terminar" : "Sí, reiniciar"}
+              onYes={() => {
+                api.control(reto.config.id, confirm === "terminar" ? "finish" : "reset");
+                toast.success(confirm === "terminar" ? "Reto terminado" : "Progreso reiniciado");
                 setConfirm(null);
               }}
-            >
-              {confirm === "borrar" ? "Sí, eliminar" : "Sí, terminar"}
-            </Btn>
-            <Btn onClick={() => setConfirm(null)}>Cancelar</Btn>
-          </div>
-        )}
-        {reto && (
+              onNo={() => setConfirm(null)}
+            />
+          )}
           <div style={{ fontSize: 11.5, color: "#7C7E88" }}>
-            Las pruebas (test, +10 %) suman al día de hoy; “Reiniciar” pone el reto en 0. Si cambias las fechas de un reto terminado, se vuelve a abrir.
+            Las pruebas suman al día de hoy. Si cambias las fechas de un reto terminado, se vuelve a abrir.
           </div>
-        )}
-      </Card>
+        </Card>
+      )}
 
       {reto && (
         <>
@@ -639,6 +668,77 @@ function DonorList({ donors }: { donors: RetoDay["donors"] }) {
           +{donors.length - 5} más · Ver todos
         </button>
       )}
+    </div>
+  );
+}
+
+function ConfirmBar({ text, yes, onYes, onNo, danger }: { text: string; yes: string; onYes: () => void; onNo: () => void; danger?: boolean }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px", borderRadius: 10, border: `1px solid ${danger ? "#A83B3B" : "#2A2C33"}`, background: danger ? "#2A1214" : "#1B1C23" }}>
+      <span style={{ fontSize: 13, flex: 1, minWidth: 240 }}>{text}</span>
+      <Btn primary onClick={onYes}>
+        {yes}
+      </Btn>
+      <Btn onClick={onNo}>Cancelar</Btn>
+    </div>
+  );
+}
+
+/**
+ * Ajustar el progreso a mano (p. ej. si se perdió): pones el total real, eliges a qué día se le suma la diferencia
+ * (o se le resta, sin pasar de lo que ese día tiene) y se aplica. Sirve también en un reto ya terminado: el resultado se recalcula.
+ */
+function AdjustBox({ reto, api, serverNow }: { reto: Reto; api: Api; serverNow: number }) {
+  const { config, state } = reto;
+  const rows = useMemo(() => retoDayRows(config, state.days, state.finished?.at ?? serverNow), [config, state.days, state.finished, serverNow]);
+  const todayKey = localDayKey(serverNow);
+  const [day, setDay] = useState(() => (rows.find((r) => r.day === todayKey) ?? rows[rows.length - 1]).day);
+  const [text, setText] = useState("");
+  const real = text.trim() === "" ? null : Math.round(Number(text.replace(",", ".")));
+  const valid = real !== null && Number.isFinite(real) && real >= 0;
+  const diff = valid ? real - state.total : 0;
+  const dayTotal = rows.find((r) => r.day === day)?.total ?? 0;
+  const canApply = valid && diff !== 0 && (diff > 0 || dayTotal > 0);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(160px, 1fr) minmax(200px, 1.2fr) auto", gap: 14, alignItems: "end" }}>
+        <Field label="Total real" hint={`ahora: ${nf(state.total)}`}>
+          <input value={text} inputMode="numeric" placeholder={String(state.total)} onChange={(e) => setText(e.target.value)} style={inputStyle} />
+        </Field>
+        <Field label="Sumar la diferencia al día" hint="">
+          <select value={day} onChange={(e) => setDay(e.target.value)} style={inputStyle}>
+            {rows.map((r) => (
+              <option key={r.day} value={r.day}>
+                {dayLabel(r.day)} · {nf(r.total)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div style={{ paddingBottom: 18 }}>
+          <Btn
+            primary
+            disabled={!canApply}
+            onClick={() => {
+              api.control(config.id, "add", diff, day);
+              setText("");
+              toast.success(diff > 0 ? `Se sumaron ${nf(diff)} al ${dayLabel(day)}` : `Se restaron ${nf(Math.min(-diff, dayTotal))} al ${dayLabel(day)}`);
+            }}
+          >
+            Aplicar
+          </Btn>
+        </div>
+      </div>
+      <div style={{ fontSize: 12, color: "#9A9CA5" }}>
+        {!valid
+          ? "Escribe el total que debería tener el reto y la diferencia se agrega al día que elijas."
+          : diff === 0
+            ? "Ya está en ese total."
+            : diff > 0
+              ? `Se sumarán ${nf(diff)} al ${dayLabel(day)} (total: ${nf(real!)}). Queda como ajuste, sin donador.`
+              : dayTotal === 0
+                ? `Ese día no tiene nada que restar: elige otro día.`
+                : `Se restarán ${nf(Math.min(-diff, dayTotal))} al ${dayLabel(day)}${-diff > dayTotal ? ` (es todo lo que tiene; faltarían ${nf(-diff - dayTotal)} en otros días)` : ""}.`}
+      </div>
     </div>
   );
 }
