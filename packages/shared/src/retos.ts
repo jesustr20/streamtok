@@ -23,14 +23,15 @@ export const RetoConfigSchema = z
     /** solo `coins` y `gifts`: cuenta únicamente este regalo (id de TikTok) */
     giftId: z.number().int().positive().optional(),
     target: z.number().int().positive().default(1000),
-    /** inicio y fin del reto, en milisegundos (la app los arma con la fecha y la hora de la PC) */
+    /** inicio del reto, en milisegundos (la app lo arma con la fecha y la hora de la PC; «empezar ahora» = el instante de guardar) */
     startAt: z.number().int().nonnegative(),
-    endAt: z.number().int().nonnegative(),
+    /** fin del reto en milisegundos; `null` = sin fecha final: termina cuando tú lo terminas (o al llegar a la meta con `closeOnReach`) */
+    endAt: z.number().int().nonnegative().nullable().default(null),
     /** cerrar el reto en cuanto se llega a la meta (si no, sigue contando hasta la fecha final) */
     closeOnReach: z.boolean().default(false),
     style: OverlayStyleSchema.default({ designId: "interactive" }),
   })
-  .refine((c) => c.endAt > c.startAt, { message: "la fecha final debe ser posterior a la de inicio", path: ["endAt"] });
+  .refine((c) => c.endAt === null || c.endAt > c.startAt, { message: "la fecha final debe ser posterior a la de inicio", path: ["endAt"] });
 export type RetoConfig = z.infer<typeof RetoConfigSchema>;
 
 export const RetoDonorSchema = z.object({
@@ -75,7 +76,7 @@ export type RetosFile = z.infer<typeof RetosFileSchema>;
  *  - `state`          sidecar → todos: todos los retos (+ `serverNow`).
  *  - `save`           UI → sidecar: crea o actualiza la configuración de un reto.
  *  - `remove`         UI → sidecar: borra un reto.
- *  - `reto-control`   UI → sidecar: `add` suma al avance (prueba) y `reset` lo borra todo.
+ *  - `reto-control`   UI → sidecar: `add` suma al avance (prueba), `reset` lo borra todo y `finish` lo termina ya.
  *  - `error`          sidecar → quien pidió.
  */
 export const RetosMessageSchema = z.discriminatedUnion("kind", [
@@ -83,7 +84,7 @@ export const RetosMessageSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("state"), retos: z.array(RetoSchema), serverNow: z.number() }),
   z.object({ kind: z.literal("save"), config: RetoConfigSchema }),
   z.object({ kind: z.literal("remove"), id: GoalIdSchema }),
-  z.object({ kind: z.literal("reto-control"), id: GoalIdSchema, op: z.enum(["add", "reset"]), value: z.number().optional() }),
+  z.object({ kind: z.literal("reto-control"), id: GoalIdSchema, op: z.enum(["add", "reset", "finish"]), value: z.number().optional() }),
   z.object({ kind: z.literal("error"), message: z.string() }),
 ]);
 export type RetosMessage = z.infer<typeof RetosMessageSchema>;
@@ -91,7 +92,7 @@ export type RetosMessage = z.infer<typeof RetosMessageSchema>;
 export type RetoStatus = "programado" | "en-curso" | "terminado";
 
 export function retoStatus(reto: Reto, now: number): RetoStatus {
-  if (reto.state.finished || now >= reto.config.endAt) return "terminado";
+  if (reto.state.finished || (reto.config.endAt !== null && now >= reto.config.endAt)) return "terminado";
   if (now < reto.config.startAt) return "programado";
   return "en-curso";
 }
@@ -104,13 +105,15 @@ export function localDayKey(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** Todos los días locales del rango, desde el de inicio hasta el de fin, con 0 donde no hubo nada. */
-export function retoDayRows(config: Pick<RetoConfig, "startAt" | "endAt">, days: RetoDay[]): RetoDay[] {
+/** Todos los días locales del rango, desde el de inicio hasta el de fin (o hasta hoy si no hay fin), con 0 donde no hubo nada. */
+export function retoDayRows(config: Pick<RetoConfig, "startAt" | "endAt">, days: RetoDay[], now: number = Date.now()): RetoDay[] {
   const byDay = new Map(days.map((d) => [d.day, d]));
   const rows: RetoDay[] = [];
   const start = new Date(config.startAt);
   const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-  const last = localDayKey(config.endAt);
+  // sin fecha final: hasta hoy (o hasta el último día con datos, lo que sea mayor)
+  const lastData = days.reduce((m, d) => (d.day > m ? d.day : m), "");
+  const last = config.endAt !== null ? localDayKey(config.endAt) : [localDayKey(Math.max(now, config.startAt)), lastData].sort().at(-1)!;
   for (let i = 0; i < 400; i++) {
     const key = localDayKey(cursor.getTime());
     rows.push(byDay.get(key) ?? { day: key, total: 0, donors: [] });

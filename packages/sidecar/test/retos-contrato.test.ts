@@ -9,6 +9,16 @@ describe("retos (contrato)", () => {
     expect(RetoConfigSchema.safeParse({ id: "a", startAt: 5, endAt: 10 }).success).toBe(true);
   });
 
+  it("la fecha final es opcional (null = sin fecha final)", () => {
+    const c = RetoConfigSchema.parse({ id: "a", startAt: 5 });
+    expect(c.endAt).toBeNull();
+  });
+
+  it("retoDayRows sin fecha final llega hasta hoy", () => {
+    const rows = retoDayRows({ startAt: D(2026, 12, 20, 8), endAt: null }, [], D(2026, 12, 22, 12));
+    expect(rows.map((r) => r.day)).toEqual(["2026-12-20", "2026-12-21", "2026-12-22"]);
+  });
+
   it("no admite espectadores", () => {
     expect(RetoConfigSchema.safeParse({ id: "a", metric: "viewers", startAt: 1, endAt: 2 }).success).toBe(false);
   });

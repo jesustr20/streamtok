@@ -153,14 +153,17 @@ export class RetosEngine extends EventEmitter {
     if (this.retos.length !== before) this.changed();
   }
 
-  /** Control manual (pruebas): `add` suma al día de hoy (o al día de inicio si aún no empieza); `reset` borra lo contado. */
-  control(id: string, op: "add" | "reset", value?: number): boolean {
+  /** Control manual (pruebas): `add` suma al día de hoy (o al día de inicio si aún no empieza); `reset` borra lo contado; `finish` lo termina ya. */
+  control(id: string, op: "add" | "reset" | "finish", value?: number): boolean {
     const r = this.find(id);
     if (!r) return false;
     if (op === "reset") {
       r.state = { id, total: 0, days: [] };
+    } else if (op === "finish") {
+      if (!r.state.finished) this.finish(r, r.state.total >= r.config.target ? "cumplio" : "no-cumplio", this.now());
     } else {
-      const at = Math.min(Math.max(this.now(), r.config.startAt), r.config.endAt - 1);
+      if (r.state.finished) return true;
+      const at = r.config.endAt === null ? Math.max(this.now(), r.config.startAt) : Math.min(Math.max(this.now(), r.config.startAt), r.config.endAt - 1);
       this.add(r, Math.round(value ?? 0), at, null);
       this.checkReached(r);
     }
@@ -173,7 +176,7 @@ export class RetosEngine extends EventEmitter {
     const now = this.now();
     let touched = false;
     for (const r of this.retos) {
-      if (r.state.finished || now < r.config.endAt) continue;
+      if (r.state.finished || r.config.endAt === null || now < r.config.endAt) continue;
       this.finish(r, r.state.total >= r.config.target ? "cumplio" : "no-cumplio", r.config.endAt);
       touched = true;
     }
@@ -249,7 +252,7 @@ export class RetosEngine extends EventEmitter {
     const who = { handle: handleKey(evt.username), nombre: evt.nickname ?? evt.username, avatarUrl: evt.avatarUrl };
     let touched = false;
     for (const r of this.retos) {
-      if (r.state.finished || now < r.config.startAt || now >= r.config.endAt) continue;
+      if (r.state.finished || now < r.config.startAt || (r.config.endAt !== null && now >= r.config.endAt)) continue;
       const { metric, giftId } = r.config;
       let delta = 0;
       switch (evt.event) {

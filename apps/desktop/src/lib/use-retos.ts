@@ -30,7 +30,7 @@ export function useRetos(client: SidecarClient | null) {
   const save = useCallback((config: RetoConfig) => client?.send("retos", { kind: "save", config }), [client]);
   const remove = useCallback((id: string) => client?.send("retos", { kind: "remove", id }), [client]);
   const control = useCallback(
-    (id: string, op: "add" | "reset", value?: number) => client?.send("retos", { kind: "reto-control", id, op, value }),
+    (id: string, op: "add" | "reset" | "finish", value?: number) => client?.send("retos", { kind: "reto-control", id, op, value }),
     [client],
   );
 

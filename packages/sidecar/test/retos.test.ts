@@ -150,4 +150,31 @@ describe("RetosEngine — gestión y guardado", () => {
     expect(get().state.days[0].total).toBe((520 * 521) / 2);
     expect(localDayKey(D(2026, 12, 20, 9))).toBe("2026-12-20");
   });
+
+  it("sin fecha final: cuenta sin límite y no se cierra solo", () => {
+    const { e, clock, get } = make(cfg({ endAt: null }), D(2026, 12, 20, 9));
+    clock.t = D(2027, 3, 1);
+    e.tick();
+    e.handleLiveEvent(gift(30));
+    expect(get().state.total).toBe(30);
+    expect(get().state.finished).toBeUndefined();
+    expect(e.getStatus("r1")).toBe("en-curso");
+  });
+
+  it("sin fecha final: «finish» lo termina con lo contado", () => {
+    const { e, get } = make(cfg({ endAt: null }), D(2026, 12, 20, 9));
+    e.handleLiveEvent(gift(100));
+    expect(e.control("r1", "finish")).toBe(true);
+    expect(get().state.finished?.result).toBe("cumplio");
+    e.handleLiveEvent(gift(5));
+    expect(get().state.total).toBe(100);
+    expect(e.getStatus("r1")).toBe("terminado");
+  });
+
+  it("«finish» sin llegar a la meta es no-cumplio", () => {
+    const { e, get } = make(cfg({ endAt: null }), D(2026, 12, 20, 9));
+    e.handleLiveEvent(gift(10));
+    e.control("r1", "finish");
+    expect(get().state.finished?.result).toBe("no-cumplio");
+  });
 });
