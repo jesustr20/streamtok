@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { MEDIA_MAX_BYTES } from "@streamtok/shared";
 import { WebSocket, WebSocketServer } from "ws";
 
 /**
@@ -16,6 +17,12 @@ export interface RawMessage {
 
 type MessageHandler = (payload: unknown, socket: WebSocket) => void;
 
+/**
+ * Tamaño máximo de un mensaje WS. El archivo más grande que viaja por aquí es un medio (ADR 0022) en base64
+ * (+33 %) dentro de un JSON; el tope por defecto de `ws` (100 MiB) no alcanza para 100 MB de video.
+ */
+export const WS_MAX_PAYLOAD = Math.ceil((MEDIA_MAX_BYTES * 4) / 3) + 1024 * 1024;
+
 export class StreamTokWsServer extends EventEmitter {
   private wss: WebSocketServer;
   private clients = new Set<WebSocket>();
@@ -25,7 +32,7 @@ export class StreamTokWsServer extends EventEmitter {
     super();
     // Cada módulo (metas, duelos, tops, agente…) escucha `client-connected` para mandar su estado: son más de 10 a propósito.
     this.setMaxListeners(50);
-    this.wss = new WebSocketServer({ port });
+    this.wss = new WebSocketServer({ port, maxPayload: WS_MAX_PAYLOAD });
     this.wss.on("connection", (socket) => this.handleConnection(socket));
     this.wss.on("listening", () => this.emit("listening", this.actualPort));
   }

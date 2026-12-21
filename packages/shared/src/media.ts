@@ -15,7 +15,7 @@ export const MEDIA_COMMAND_ID = "app.media.show";
 export const MEDIA_IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"] as const;
 export const MEDIA_VIDEO_EXTENSIONS = [".mp4", ".webm", ".mov"] as const;
 export const MEDIA_EXTENSIONS = [...MEDIA_IMAGE_EXTENSIONS, ...MEDIA_VIDEO_EXTENSIONS] as const;
-export const MEDIA_MAX_BYTES = 50 * 1024 * 1024;
+export const MEDIA_MAX_BYTES = 100 * 1024 * 1024;
 /** Cuántas pantallas (`/overlay/pantalla/1` … `/overlay/pantalla/N`) se pueden usar. */
 export const MEDIA_MAX_SCREENS = 9;
 /** Segundos que se muestra una imagen o GIF cuando la duración es 0 («automática»). */
