@@ -51,7 +51,7 @@ export class RetosController {
         this.retos.remove(msg.id);
         return;
       case "reto-control":
-        if (!this.retos.control(msg.id, msg.op, msg.value)) this.error(socket, `no existe el reto "${msg.id}"`);
+        if (!this.retos.control(msg.id, msg.op, msg.value, msg.day)) this.error(socket, `no existe el reto "${msg.id}"`);
         return;
       default:
         return; // `state` y `error` los emite el sidecar
