@@ -276,7 +276,7 @@ export function MediaLibraryModal({
             </button>
             <button
               type="button"
-              title="JPG, PNG, WEBP, AVIF, GIF, MP4, WEBM o MOV (hasta 50 MB): se copia a la carpeta y queda elegido"
+              title="JPG, PNG, WEBP, AVIF, GIF, MP4, WEBM o MOV (hasta 100 MB): se copia a la carpeta y queda elegido"
               onClick={() => fileInput.current?.click()}
               style={secondaryButtonStyle}
             >
@@ -316,7 +316,7 @@ export function MediaLibraryModal({
                 alignItems: "center",
               }}
             >
-              o suéltalo aquí (imagen, GIF o video, máx. 50 MB)
+              o suéltalo aquí (imagen, GIF o video, máx. 100 MB)
             </div>
           </div>
         )}
